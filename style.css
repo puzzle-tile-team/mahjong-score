@@ -22,7 +22,7 @@ button { font-family: inherit; font-size: 14px; cursor: pointer; color: var(--te
 .note { color: var(--text-muted); font-size: 12px; }
 
 .modes, .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
-.modes button, .seg button { border: 0; background: var(--surface); padding: 7px 11px; border-right: 1px solid var(--border); }
+.modes button, .seg button { border: 0; background: var(--surface); padding: 7px 9px; border-right: 1px solid var(--border); }
 .modes button:last-child, .seg button:last-child { border-right: 0; }
 .modes button.on, .seg button.on { background: var(--accent); color: var(--accent-fg); }
 
@@ -99,3 +99,14 @@ footer a { color: var(--text-muted); }
 .hand .gap { flex: 0 0 6px; }
 .hand .winwrap { padding-top: 0; }
 .winlabel { top: auto; bottom: -15px; }
+.palette.sanma .tile:nth-child(2) { grid-column: 9; }
+.indbox { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; }
+.indbox .il { width: 84px; color: var(--text-muted); font-size: 12px; }
+.ind { display: inline-flex; align-items: center; gap: 2px; border: 1px dashed var(--border); border-radius: 6px; padding: 3px 5px; }
+.ind .arrow { color: var(--text-muted); font-size: 12px; margin: 0 2px; }
+.ind .x { border: 0; background: none; color: var(--text-muted); font-size: 16px; padding: 0 0 0 4px; }
+.lbl { width: 44px; }
+.tbl.waits tr { cursor: pointer; }
+.tbl.waits tr.cur td { background: #fff7dc; }
+.tbl.waits td { vertical-align: middle; }
+[hidden] { display: none !important; }

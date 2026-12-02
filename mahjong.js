@@ -67,7 +67,8 @@
     shanpon: '双碰（シャンポン）待ち', tanki: '単騎待ち', chiitoi: '単騎待ち（七対子）', kokushi: '国士無双の待ち',
   };
 
-  function calcPoints(han, fu, yakuman, dealer, tsumo, honba) {
+  function calcPoints(han, fu, yakuman, dealer, tsumo, honba, opts) {
+    opts = opts || {};
     let base; let rank = '';
     if (yakuman > 0) { base = 8000 * yakuman; rank = yakuman > 1 ? `${yakuman}倍役満` : '役満'; }
     else if (han >= 13) { base = 8000; rank = '数え役満'; }
@@ -80,17 +81,41 @@
     }
     const up = (x) => Math.ceil(x / 100) * 100;
     const rawBase = yakuman > 0 || han >= 6 ? null : fu * Math.pow(2, han + 2);
+    const res = { base, rawBase, rank, sanma: !!opts.sanma, setsu: !!opts.setsu };
     if (!tsumo) {
-      const ron = up(base * (dealer ? 6 : 4)) + 300 * honba;
-      return { base, rawBase, rank, ron, total: ron, mult: dealer ? 6 : 4 };
+      res.ron = up(base * (dealer ? 6 : 4)) + 300 * honba;
+      res.mult = dealer ? 6 : 4;
+      res.total = res.ron;
+      res.pays = [{ who: '放銃した人', amount: res.ron, n: 1 }];
+      return res;
     }
+    const hb = 100 * honba;
+    let pays;
     if (dealer) {
-      const all = up(base * 2) + 100 * honba;
-      return { base, rawBase, rank, all, total: all * 3 };
+      const each = up(base * 2);
+      if (opts.sanma && opts.setsu) {
+        const add = up(each / 2);
+        pays = [{ who: '子', amount: each + add + hb, n: 2, note: `${each}＋北家分の半分${add}` }];
+      } else pays = [{ who: '子', amount: each + hb, n: opts.sanma ? 2 : 3 }];
+    } else {
+      const d = up(base * 2); const k = up(base);
+      if (opts.sanma && opts.setsu) {
+        const add = up(k / 2);
+        pays = [{ who: '親', amount: d + add + hb, n: 1, note: `${d}＋北家分の半分${add}` }, { who: '子', amount: k + add + hb, n: 1, note: `${k}＋北家分の半分${add}` }];
+      } else pays = [{ who: '親', amount: d + hb, n: 1 }, { who: '子', amount: k + hb, n: opts.sanma ? 1 : 2 }];
     }
-    const dealerPays = up(base * 2) + 100 * honba;
-    const childPays = up(base) + 100 * honba;
-    return { base, rawBase, rank, dealerPays, childPays, total: dealerPays + childPays * 2 };
+    res.pays = pays;
+    res.total = pays.reduce((a, p) => a + p.amount * p.n, 0);
+    return res;
+  }
+
+  function doraNext(t, sanma) {
+    if (t < 27) {
+      if (sanma && t < 9) return t === 0 ? 8 : 0;
+      return t % 9 === 8 ? t - 8 : t + 1;
+    }
+    if (t <= 30) return t === 30 ? 27 : t + 1;
+    return t === 33 ? 31 : t + 1;
   }
 
   function situationYaku(c, menzen) {
@@ -219,13 +244,32 @@
       if (m.type === 'chi') { used[m.tile]++; used[m.tile + 1]++; used[m.tile + 2]++; }
       else used[m.tile] += m.type === 'pon' ? 3 : 4;
     });
+    const handTiles = used.slice();
+    const inds = (c.doraIndicators || []);
+    const uraInds = (c.uraIndicators || []);
+    const nuki = c.nuki || 0;
+    if (!c.ignoreVisible) {
+      inds.concat(uraInds).forEach((t) => used[t]++);
+      used[30] += nuki;
+    }
     const need = 14 - melds.length * 3;
+    if (c.sanma && (hand.some((t) => t >= 1 && t <= 7) || melds.some((m) => m.type === 'chi' || (m.tile >= 1 && m.tile <= 7)))) return { ok: false, error: '三人麻雀では2〜8萬とチーは使えません' };
     if (hand.length !== need) return { ok: false, error: `手牌があと${need - hand.length}枚必要です（鳴き${melds.length}組なら手牌は${need}枚）` };
     if (used.some((n) => n > 4)) return { ok: false, error: '同じ牌は4枚までです' };
     const win = c.winTile;
     if (win == null || counts[win] === 0) return { ok: false, error: '和了牌（最後に引いた・ロンした牌）を選んでください' };
     const menzen = melds.every((m) => m.type === 'ankan');
-    if (c.jikaze === 0) c.dealer = true; else c.dealer = false;
+    c.dealer = c.jikaze === 0;
+    const riichiOn = menzen && (c.riichi || c.doubleRiichi);
+    const countDora = (list) => list.reduce((a, t) => { const d = doraNext(t, c.sanma); return a + handTiles[d] + (d === 30 ? nuki : 0); }, 0);
+    const doraDetail = [
+      { name: 'ドラ', han: countDora(inds) },
+      { name: '裏ドラ', han: riichiOn ? countDora(uraInds) : 0 },
+      { name: '赤ドラ', han: c.aka || 0 },
+      { name: '北抜き', han: nuki },
+      { name: 'ドラ', han: c.dora || 0 },
+    ].filter((d) => d.han > 0);
+    const doraTotal = doraDetail.reduce((a, d) => a + d.han, 0);
 
     const warnings = [];
     if (!menzen && (c.riichi || c.doubleRiichi)) warnings.push('鳴いているのでリーチは付けていません');
@@ -299,10 +343,10 @@
       const ymCount = cd.yakuman.length;
       const yakuHan = cd.yaku.reduce((a, y) => a + y.han, 0);
       const hasYaku = ymCount > 0 || yakuHan > 0;
-      const dora = ymCount ? 0 : (c.dora || 0);
+      const dora = ymCount ? 0 : doraTotal;
       const han = ymCount ? 0 : yakuHan + dora;
-      const points = hasYaku ? calcPoints(han, cd.fuTotal, ymCount, c.dealer, c.tsumo, c.honba || 0) : null;
-      return Object.assign(cd, { ok: true, han, yakuHan, dora, hasYaku, points, dealer: c.dealer, tsumo: c.tsumo, warnings, yakumanCount: ymCount });
+      const points = hasYaku ? calcPoints(han, cd.fuTotal, ymCount, c.dealer, c.tsumo, c.honba || 0, { sanma: c.sanma, setsu: c.setsu }) : null;
+      return Object.assign(cd, { ok: true, han, yakuHan, dora, doraDetail: ymCount ? [] : doraDetail, hasYaku, points, dealer: c.dealer, tsumo: c.tsumo, warnings, yakumanCount: ymCount });
     });
     results.sort((a, b) => {
       if (a.hasYaku !== b.hasYaku) return a.hasYaku ? -1 : 1;
@@ -317,7 +361,34 @@
     return best;
   }
 
-  const api = { analyze, tileName, isHonor, groupTiles, groupLabel, WAIT_NAMES, WIND_NAMES, calcPoints };
+  function visibleCount(c, t) {
+    let n = (c.hand || []).filter((x) => x === t).length;
+    (c.melds || []).forEach((m) => {
+      if (m.type === 'chi') { if (t >= m.tile && t <= m.tile + 2) n++; }
+      else if (m.tile === t) n += m.type === 'pon' ? 3 : 4;
+    });
+    n += (c.doraIndicators || []).filter((x) => x === t).length;
+    n += (c.uraIndicators || []).filter((x) => x === t).length;
+    if (t === 30) n += c.nuki || 0;
+    return n;
+  }
+
+  function findWaits(c) {
+    const waits = [];
+    for (let t = 0; t < 34; t++) {
+      if (c.sanma && t >= 1 && t <= 7) continue;
+      const own = (c.hand || []).filter((x) => x === t).length + (c.melds || []).reduce((a, m) => a + (m.type === 'chi' ? (t >= m.tile && t <= m.tile + 2 ? 1 : 0) : (m.tile === t ? (m.type === 'pon' ? 3 : 4) : 0)), 0);
+      if (own >= 4) continue;
+      const base = Object.assign({}, c, { hand: c.hand.concat([t]), winTile: t, ignoreVisible: true });
+      const ron = analyze(Object.assign({}, base, { tsumo: false, haitei: c.haitei, rinshan: false }));
+      if (!ron.ok && !ron.noYaku) continue;
+      const tsumo = analyze(Object.assign({}, base, { tsumo: true, chankan: false }));
+      waits.push({ tile: t, remaining: Math.max(0, 4 - visibleCount(c, t)), ron, tsumo });
+    }
+    return waits;
+  }
+
+  const api = { analyze, findWaits, doraNext, visibleCount, tileName, isHonor, groupTiles, groupLabel, WAIT_NAMES, WIND_NAMES, calcPoints };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Mahjong = api;
 })(this);

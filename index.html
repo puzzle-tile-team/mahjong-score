@@ -10,6 +10,11 @@
 <header class="top"><h1>麻雀 点数計算</h1><p class="sub">牌を選ぶと、役・符・点数の計算過程を表示します</p></header>
 <main>
   <section class="card">
+    <div class="row"><span class="lbl">ルール</span><div class="seg" id="segGame"></div></div>
+    <div class="row" id="rowSetsu"><span class="lbl">ツモ</span><div class="seg" id="segSetsu"></div><span class="note" id="setsuNote"></span></div>
+  </section>
+
+  <section class="card">
     <h2><span class="step">1</span>手牌を選ぶ</h2>
     <div class="modes" id="modes" role="tablist"></div>
     <p class="hint" id="modeHint"></p>
@@ -23,14 +28,19 @@
       </div>
       <div id="hand" class="hand"></div>
       <div id="melds" class="melds"></div>
+      <div id="doraBox" class="indbox"></div>
+      <div id="uraBox" class="indbox"></div>
       <p class="hint">手牌の牌をタップすると、その牌が「和了牌」（最後に引いた・ロンした牌）になります。</p>
     </div>
     <div class="examples">例：
       <button class="ghost" data-ex="0">123筒 789筒 發發 中中中 999萬</button>
       <button class="ghost" data-ex="1">平和・断么九</button>
       <button class="ghost" data-ex="2">七対子</button>
+      <button class="ghost" data-ex="3">三麻の待ち（13枚）</button>
     </div>
   </section>
+
+  <section class="card" id="waits" hidden></section>
 
   <section class="card">
     <h2><span class="step">2</span>和了の条件</h2>
@@ -38,7 +48,8 @@
     <div class="row"><span class="lbl">場風</span><div class="seg" id="segBa"></div></div>
     <div class="row"><span class="lbl">自風</span><div class="seg" id="segJi"></div><span class="note" id="dealerNote"></span></div>
     <div class="checks" id="checks"></div>
-    <div class="row"><span class="lbl">ドラ</span><div class="stepper" id="stDora"></div><span class="note">表・裏・赤の合計</span></div>
+    <div class="row"><span class="lbl">赤ドラ</span><div class="stepper" id="stAka"></div><span class="note">赤5の枚数</span></div>
+    <div class="row" id="rowNuki"><span class="lbl">北抜き</span><div class="stepper" id="stNuki"></div><span class="note">抜いた北の枚数（1枚1翻）</span></div>
     <div class="row"><span class="lbl">本場</span><div class="stepper" id="stHonba"></div></div>
   </section>
 
@@ -81,7 +92,7 @@
           <tr><td>11〜12</td><td>三倍満</td><td>24000</td><td>36000</td></tr>
           <tr><td>13〜</td><td>数え役満</td><td>32000</td><td>48000</td></tr>
         </table>
-        <p class="hint">ルール：喰いタンあり、連風牌の雀頭は4符、ダブル役満は数えずに1倍として計算します。</p>
+        <p class="hint">三人麻雀：2〜8萬なし、チーなし、1萬の表示牌→9萬がドラ、北抜きは1枚1翻。ツモは「ツモ損」か「北家折半」を選べます。<br>ルール：喰いタンあり、連風牌の雀頭は4符、ダブル役満は数えずに1倍として計算します。</p>
       </div>
     </details>
   </section>

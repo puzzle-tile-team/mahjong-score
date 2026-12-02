@@ -24,3 +24,11 @@ run('kokushi', { hand: kok, winTile: 33 }, 'Y1f 32000');
 run('open tanyao pon', { hand: [MN(2), MN(3), MN(4), P(5), P(6), P(7), S(3), S(4), S(6), S(6), S(2)], melds: [{ type: 'pon', tile: P(8) }], winTile: S(2) }, '1h30f 1000');
 run('chinitsu ittsu', { hand: [MN(1), MN(2), MN(3), MN(4), MN(5), MN(6), MN(7), MN(8), MN(9), MN(2), MN(3), MN(4), MN(5), MN(5)], winTile: MN(5), riichi: true }, '');
 run('daisangen', { hand: [31,31,31,32,32,32,33,33,MN(1),MN(2),MN(3),P(5),P(5),33], winTile: 33 }, 'Y1f 32000');
+// sanma
+const sb = Object.assign({}, base, { sanma: true });
+const sh = [P(2), P(3), P(4), P(5), P(6), P(7), S(3), S(4), S(6), S(7), S(8), 31, 31];
+const w = M.findWaits(Object.assign({}, sb, { hand: sh, nuki: 1, doraIndicators: [P(4)] }));
+w.forEach((x) => console.log('wait', M.tileName(x.tile), x.remaining, x.ron.ok ? x.ron.points.total : 'noyaku', x.tsumo.ok ? x.tsumo.points.total + ' ' + x.tsumo.points.pays.map((p) => p.who + p.amount + 'x' + p.n).join(',') : 'noyaku'));
+run('sanma riichi tsumo mangan ツモ損', Object.assign({}, sb, { hand: sh.concat([S(5)]), winTile: S(5), tsumo: true, riichi: true, nuki: 1, doraIndicators: [P(4)] }), '');
+run('sanma setsu', Object.assign({}, sb, { setsu: true, hand: sh.concat([S(5)]), winTile: S(5), tsumo: true, riichi: true, nuki: 1, doraIndicators: [P(4)] }), '');
+console.log(M.doraNext(0, true), M.doraNext(8, true), M.doraNext(30), M.doraNext(33), M.doraNext(17));

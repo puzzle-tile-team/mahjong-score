@@ -1,17 +1,21 @@
 (function () {
   const M = window.Mahjong;
   const state = {
+    sanma: false, setsu: false,
     hand: [], win: -1, melds: [], mode: 'hand',
+    doraIndicators: [], uraIndicators: [],
     tsumo: false, bakaze: 0, jikaze: 1,
     riichi: false, doubleRiichi: false, ippatsu: false, haitei: false, rinshan: false, chankan: false,
-    dora: 0, honba: 0,
+    aka: 0, nuki: 0, honba: 0,
   };
   const MODES = [
-    { id: 'hand', name: '手牌', hint: '牌をタップして手牌に入れます（鳴いていない牌）' },
-    { id: 'chi', name: 'チー', hint: '順子のいちばん小さい牌をタップ（例：3萬→345萬）' },
+    { id: 'hand', name: '手牌', hint: '牌をタップして手牌に入れます（鳴いていない牌）。13枚で待ち牌を表示します' },
+    { id: 'chi', name: 'チー', hint: '順子のいちばん小さい牌をタップ（例：3萬→345萬）', yon: true },
     { id: 'pon', name: 'ポン', hint: 'ポンした牌をタップ' },
     { id: 'minkan', name: '明槓', hint: '明槓（大明槓・加槓）した牌をタップ' },
     { id: 'ankan', name: '暗槓', hint: '暗槓した牌をタップ' },
+    { id: 'dora', name: 'ドラ表示', hint: 'ドラ表示牌をタップ（カンドラも追加できます）。その次の牌がドラになります' },
+    { id: 'ura', name: '裏ドラ', hint: '裏ドラ表示牌をタップ（リーチしたときだけ数えます）' },
   ];
   const MELD_NAMES = { chi: 'チー', pon: 'ポン', minkan: '明槓', ankan: '暗槓' };
   const CHECKS = [
@@ -20,6 +24,8 @@
   ];
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const fmt = (n) => n.toLocaleString('ja-JP');
+  const isSanmaBlocked = (t) => state.sanma && t >= 1 && t <= 7;
 
   function tileEl(t, opts = {}) {
     const b = el(opts.button ? 'button' : 'span', 'tile' + (opts.small ? ' sm' : ''));
@@ -28,43 +34,80 @@
       b.classList.add(['m', 'p', 's-sou'][s]);
       b.append(el('span', 'n', String(t % 9 + 1)), el('span', 's', ['萬', '筒', '索'][s]));
     } else {
-      const ch = M.tileName(t);
       b.classList.add(t <= 30 ? 'z-wind' : t === 31 ? 'z-haku' : t === 32 ? 'z-hatsu' : 'z-chun');
-      b.append(el('span', 'n', ch));
+      b.append(el('span', 'n', M.tileName(t)));
     }
     b.setAttribute('aria-label', M.tileName(t));
     return b;
   }
 
-  function usedCount(t) {
-    let n = state.hand.filter((x) => x === t).length;
-    state.melds.forEach((m) => {
-      if (m.type === 'chi') { if (t >= m.tile && t <= m.tile + 2) n++; }
-      else if (m.tile === t) n += m.type === 'pon' ? 3 : 4;
-    });
-    return n;
-  }
+  const visible = (t) => M.visibleCount(state, t);
   const slots = () => state.hand.length + state.melds.length * 3;
 
   function canAdd(t) {
+    if (isSanmaBlocked(t)) return false;
     const mode = state.mode;
-    if (mode === 'hand') return slots() < 14 && usedCount(t) < 4;
+    if (mode === 'hand') return slots() < 14 && visible(t) < 4;
+    if (mode === 'dora') return state.doraIndicators.length < 5 && visible(t) < 4;
+    if (mode === 'ura') return state.uraIndicators.length < 5 && visible(t) < 4;
     if (slots() + 3 > 14 || state.melds.length >= 4) return false;
-    if (mode === 'chi') return t < 27 && t % 9 <= 6 && [t, t + 1, t + 2].every((x) => usedCount(x) < 4);
-    if (mode === 'pon') return usedCount(t) <= 1;
-    return usedCount(t) === 0;
+    if (mode === 'chi') return !state.sanma && t < 27 && t % 9 <= 6 && [t, t + 1, t + 2].every((x) => visible(x) < 4);
+    if (mode === 'pon') return visible(t) <= 1;
+    return visible(t) === 0;
   }
 
   function add(t) {
     if (!canAdd(t)) return;
     if (state.mode === 'hand') { state.hand.push(t); state.win = state.hand.length - 1; }
+    else if (state.mode === 'dora') state.doraIndicators.push(t);
+    else if (state.mode === 'ura') state.uraIndicators.push(t);
     else state.melds.push({ type: state.mode, tile: t });
     render();
+  }
+
+  function setSanma(on) {
+    state.sanma = on;
+    if (on) {
+      state.hand = state.hand.filter((t) => !isSanmaBlocked(t));
+      state.melds = state.melds.filter((m) => m.type !== 'chi' && !isSanmaBlocked(m.tile));
+      state.doraIndicators = state.doraIndicators.filter((t) => !isSanmaBlocked(t));
+      state.uraIndicators = state.uraIndicators.filter((t) => !isSanmaBlocked(t));
+      if (state.jikaze > 2) state.jikaze = 1;
+      if (state.bakaze > 1) state.bakaze = 0;
+      if (state.mode === 'chi') state.mode = 'hand';
+    } else state.nuki = 0;
+    state.win = state.hand.length - 1;
+  }
+
+  function seg(id, items, get, set) {
+    const box = $(id); box.innerHTML = '';
+    items.forEach((name, i) => {
+      const b = el('button', get() === i ? 'on' : '', name);
+      b.onclick = () => { set(i); render(); };
+      box.append(b);
+    });
+  }
+
+  function stepper(id, key, max) {
+    const box = $(id); box.innerHTML = '';
+    const minus = el('button', '', '−'); const plus = el('button', '', '+');
+    minus.onclick = () => { state[key] = Math.max(0, state[key] - 1); render(); };
+    plus.onclick = () => { state[key] = Math.min(max, state[key] + 1); render(); };
+    plus.disabled = state[key] >= max;
+    box.append(minus, el('span', '', String(state[key])), plus);
+  }
+
+  function renderRule() {
+    seg('segGame', ['四人麻雀', '三人麻雀'], () => (state.sanma ? 1 : 0), (i) => setSanma(i === 1));
+    $('rowSetsu').hidden = !state.sanma;
+    seg('segSetsu', ['ツモ損', '北家折半'], () => (state.setsu ? 1 : 0), (i) => { state.setsu = i === 1; });
+    $('setsuNote').textContent = state.setsu ? '北家が払うはずの分を2人で半分ずつ払う' : '北家の分はもらえない（ツモはロンより少し安い）';
   }
 
   function renderModes() {
     const box = $('modes'); box.innerHTML = '';
     MODES.forEach((m) => {
+      if (m.yon && state.sanma) return;
       const b = el('button', state.mode === m.id ? 'on' : '', m.name);
       b.onclick = () => { state.mode = m.id; render(); };
       box.append(b);
@@ -74,7 +117,9 @@
 
   function renderPalette() {
     const p = $('palette'); p.innerHTML = '';
+    p.classList.toggle('sanma', state.sanma);
     for (let t = 0; t < 34; t++) {
+      if (isSanmaBlocked(t)) continue;
       const b = tileEl(t, { button: true });
       b.disabled = !canAdd(t);
       b.onclick = () => add(t);
@@ -86,13 +131,13 @@
     const h = $('hand'); h.innerHTML = '';
     const need = 14 - state.melds.length * 3;
     $('handCount').textContent = `手牌 ${state.hand.length} / ${need} 枚` + (state.melds.length ? `（鳴き ${state.melds.length} 組）` : '');
-    const idx = state.hand.map((t, i) => i).filter((i) => i !== state.win).sort((a, b) => state.hand[a] - state.hand[b]);
+    const idx = state.hand.map((t, i) => i).filter((i) => i !== state.win || state.hand.length < need).sort((a, b) => state.hand[a] - state.hand[b]);
     idx.forEach((i) => {
       const b = tileEl(state.hand[i], { button: true });
       b.onclick = () => { state.win = i; render(); };
       h.append(b);
     });
-    if (state.win >= 0) {
+    if (state.hand.length === need && state.win >= 0) {
       h.append(el('span', 'gap'));
       const w = el('span', 'winwrap');
       const b = tileEl(state.hand[state.win], { button: true });
@@ -111,29 +156,29 @@
       box.append(x);
       ms.append(box);
     });
+    renderIndicators('doraBox', 'doraIndicators', 'ドラ表示牌');
+    renderIndicators('uraBox', 'uraIndicators', '裏ドラ表示牌');
   }
 
-  function seg(id, items, get, set) {
+  function renderIndicators(id, key, label) {
     const box = $(id); box.innerHTML = '';
-    items.forEach((name, i) => {
-      const b = el('button', get() === i ? 'on' : '', name);
-      b.onclick = () => { set(i); render(); };
-      box.append(b);
+    const list = state[key];
+    box.append(el('span', 'il', label));
+    if (!list.length) box.append(el('span', 'note', key === 'doraIndicators' ? '「ドラ表示」で追加' : '「裏ドラ」で追加'));
+    list.forEach((t, i) => {
+      const it = el('span', 'ind');
+      it.append(tileEl(t, { small: true }), el('span', 'arrow', '→'), tileEl(M.doraNext(t, state.sanma), { small: true }));
+      const x = el('button', 'x', '×'); x.setAttribute('aria-label', '削除');
+      x.onclick = () => { list.splice(i, 1); render(); };
+      it.append(x);
+      box.append(it);
     });
-  }
-
-  function stepper(id, key, max) {
-    const box = $(id); box.innerHTML = '';
-    const minus = el('button', '', '−'); const plus = el('button', '', '+');
-    minus.onclick = () => { state[key] = Math.max(0, state[key] - 1); render(); };
-    plus.onclick = () => { state[key] = Math.min(max, state[key] + 1); render(); };
-    box.append(minus, el('span', '', String(state[key])), plus);
   }
 
   function renderConditions() {
     seg('segWin', ['ロン', 'ツモ'], () => (state.tsumo ? 1 : 0), (i) => { state.tsumo = i === 1; });
-    seg('segBa', ['東', '南', '西', '北'], () => state.bakaze, (i) => { state.bakaze = i; });
-    seg('segJi', ['東', '南', '西', '北'], () => state.jikaze, (i) => { state.jikaze = i; });
+    seg('segBa', state.sanma ? ['東', '南'] : ['東', '南', '西', '北'], () => state.bakaze, (i) => { state.bakaze = i; });
+    seg('segJi', state.sanma ? ['東', '南', '西'] : ['東', '南', '西', '北'], () => state.jikaze, (i) => { state.jikaze = i; });
     $('dealerNote').textContent = state.jikaze === 0 ? '親' : '子';
     const c = $('checks'); c.innerHTML = '';
     CHECKS.forEach(([key, name]) => {
@@ -149,11 +194,51 @@
       l.append(inp, document.createTextNode(name));
       c.append(l);
     });
-    stepper('stDora', 'dora', 20);
+    stepper('stAka', 'aka', state.sanma ? 8 : 4);
+    $('rowNuki').hidden = !state.sanma;
+    stepper('stNuki', 'nuki', state.nuki + Math.max(0, 4 - visible(30)));
     stepper('stHonba', 'honba', 20);
   }
 
-  const fmt = (n) => n.toLocaleString('ja-JP');
+  function shortPts(r) {
+    if (!r.ok) return '<span class="note">役なし</span>';
+    const p = r.points;
+    const hf = r.yakumanCount ? p.rank : (p.rank || `${r.han}翻${r.fuTotal}符`);
+    let pay = '';
+    if (r.tsumo) pay = p.pays.map((x) => fmt(x.amount)).join('/');
+    return `<b>${fmt(p.total)}</b><span class="d">${hf}${pay ? '・' + pay : ''}</span>`;
+  }
+
+  function renderWaits() {
+    const box = $('waits'); box.innerHTML = '';
+    const need = 14 - state.melds.length * 3;
+    if (state.hand.length < need - 1) { box.hidden = true; return; }
+    box.hidden = false;
+    let hand = state.hand;
+    if (hand.length === need) hand = hand.filter((_, i) => i !== state.win);
+    const base = Object.assign({}, state, { hand });
+    const waits = M.findWaits(base);
+    box.append(el('h2', '', '待ち牌'));
+    if (!waits.length) { box.append(el('p', 'hint', 'この13枚はテンパイしていません。')); return; }
+    const total = waits.reduce((a, w) => a + w.remaining, 0);
+    box.append(el('p', 'hint', `${waits.length}種 ${total}枚（見えている牌を除いた残り）。行をタップするとその牌で和了した計算を表示します。`));
+    const t = el('table', 'tbl waits');
+    t.append(el('tr', '', '<th>待ち</th><th class="num">残り</th><th class="num">ロン</th><th class="num">ツモ</th>'));
+    const cur = state.hand.length === need ? state.hand[state.win] : null;
+    waits.forEach((w) => {
+      const tr = el('tr', w.tile === cur ? 'cur' : '');
+      const td = el('td'); td.append(tileEl(w.tile, { small: true }));
+      tr.append(td, el('td', 'num', w.remaining ? `${w.remaining}枚` : '<span class="note">0枚</span>'), el('td', 'num', shortPts(w.ron)), el('td', 'num', shortPts(w.tsumo)));
+      tr.onclick = () => {
+        state.hand = hand.concat([w.tile]);
+        state.win = state.hand.length - 1;
+        render();
+        $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+      t.append(tr);
+    });
+    box.append(t);
+  }
 
   function groupView(tiles, label, winTile) {
     const g = el('span', 'grp');
@@ -172,7 +257,7 @@
     const box = $('result'); box.innerHTML = '';
     box.append(el('h2', '', '<span class="step">3</span>計算結果'));
     if (slots() < 14) {
-      box.append(el('p', 'hint', `あと ${14 - slots()} 枚選ぶと計算します。`));
+      box.append(el('p', 'hint', `あと ${14 - slots()} 枚選ぶと計算します。13枚の時点で待ち牌が表示されます。`));
       return;
     }
     const input = Object.assign({}, state, { winTile: state.win >= 0 ? state.hand[state.win] : null });
@@ -187,25 +272,19 @@
       const hf = r.yakumanCount ? p.rank : `${r.han}翻 ${r.fuTotal}符` + (p.rank ? `　${p.rank}` : '');
       big.append(el('div', 'hf', hf));
       big.append(el('div', 'pts', `${fmt(p.total)}点`));
-      let pay = '';
-      if (!r.tsumo) pay = `ロン：放銃した人が ${fmt(p.ron)}点 払う`;
-      else if (r.dealer) pay = `ツモ：子が ${fmt(p.all)}点ずつ（${fmt(p.all)}オール）`;
-      else pay = `ツモ：親が ${fmt(p.dealerPays)}点、子が ${fmt(p.childPays)}点ずつ`;
-      big.append(el('div', 'pay', `${r.dealer ? '親' : '子'}の${pay}`));
+      const pay = p.pays.map((x) => `${x.who}が ${fmt(x.amount)}点${x.n > 1 ? 'ずつ' : ''}`).join('、');
+      big.append(el('div', 'pay', `${state.sanma ? '三麻・' : ''}${r.dealer ? '親' : '子'}の${r.tsumo ? 'ツモ' : 'ロン'}：${pay}`));
       box.append(big);
     }
     (r.warnings || []).forEach((w) => box.append(el('p', 'warn', '※ ' + w)));
 
-    // 手の形
     const b1 = el('div', 'block');
     b1.append(el('h3', '', '① 手の形を分ける'));
     const gs = el('div', 'groups');
     const winTile = input.winTile;
-    if (r.form === 'kokushi') {
-      gs.append(groupView(state.hand.slice().sort((a, b) => a - b), '国士無双', winTile));
-    } else if (r.form === 'chiitoi') {
-      r.pairs.forEach((t) => gs.append(groupView([t, t], '対子', t === winTile ? winTile : null)));
-    } else {
+    if (r.form === 'kokushi') gs.append(groupView(state.hand.slice().sort((a, b) => a - b), '国士無双', winTile));
+    else if (r.form === 'chiitoi') r.pairs.forEach((t) => gs.append(groupView([t, t], '対子', t === winTile ? winTile : null)));
+    else {
       r.groups.forEach((g) => gs.append(groupView(M.groupTiles(g), M.groupLabel(g), g.isWin ? winTile : null)));
       gs.append(groupView([r.pair, r.pair], '雀頭', r.pairIsWin ? winTile : null));
     }
@@ -213,7 +292,6 @@
     b1.append(el('p', 'hint', `待ち：${M.WAIT_NAMES[r.wait]}` + (r.alternatives > 1 ? `　（${r.alternatives}通りの分け方のうち、いちばん高くなる形）` : '')));
     box.append(b1);
 
-    // 役
     const b2 = el('div', 'block');
     b2.append(el('h3', '', '② 役と翻'));
     const t2 = el('table', 'tbl');
@@ -222,13 +300,18 @@
       const v = r.yakumanCount ? '役満' : `${y.han}翻`;
       t2.append(el('tr', '', `<td>${y.name}<span class="d">${y.desc}</span></td><td class="num">${v}</td>`));
     });
-    if (!r.yakumanCount && r.dora) t2.append(el('tr', '', `<td>ドラ</td><td class="num">${r.dora}翻</td>`));
-    if (!r.yakumanCount) t2.append(el('tr', 'sum', `<td>合計</td><td class="num">${r.han}翻</td>`));
+    if (!r.yakumanCount) {
+      (r.doraDetail || []).forEach((d) => {
+        const desc = d.name === '北抜き' ? '抜いた北1枚につき1翻' : d.name === '赤ドラ' ? '赤5の枚数' : d.name === '裏ドラ' ? '裏ドラ表示牌の次の牌の枚数' : 'ドラ表示牌の次の牌の枚数';
+        t2.append(el('tr', '', `<td>${d.name}<span class="d">${desc}</span></td><td class="num">${d.han}翻</td>`));
+      });
+      t2.append(el('tr', 'sum', `<td>合計</td><td class="num">${r.han}翻</td>`));
+    }
     b2.append(t2);
+    if (!r.yakumanCount && state.uraIndicators.length && !(state.riichi || state.doubleRiichi)) b2.append(el('p', 'hint', '裏ドラはリーチしたときだけ数えます。'));
     box.append(b2);
     if (!r.ok) return;
 
-    // 符
     if (!r.yakumanCount) {
       const b3 = el('div', 'block');
       b3.append(el('h3', '', '③ 符を数える'));
@@ -241,7 +324,6 @@
       box.append(b3);
     }
 
-    // 点数
     const p = r.points;
     const b4 = el('div', 'block');
     b4.append(el('h3', '', `${r.yakumanCount ? '③' : '④'} 点数を出す`));
@@ -254,10 +336,12 @@
     const hb = state.honba ? `（＋${state.honba}本場）` : '';
     if (!r.tsumo) {
       f.append(el('div', '', `ロン：${fmt(p.base)} × ${p.mult}（${r.dealer ? '親' : '子'}）= ${fmt(p.base * p.mult)} → 100点未満切り上げ${hb} = <b>${fmt(p.ron)}点</b>`));
-    } else if (r.dealer) {
-      f.append(el('div', '', `親のツモ：子3人が ${fmt(p.base)} × 2 = ${fmt(p.base * 2)} → 切り上げ${hb} <b>${fmt(p.all)}点ずつ</b>`));
     } else {
-      f.append(el('div', '', `子のツモ：親は ${fmt(p.base)} × 2 → <b>${fmt(p.dealerPays)}点</b>、子は ${fmt(p.base)} × 1 → <b>${fmt(p.childPays)}点</b>（切り上げ${hb}）`));
+      p.pays.forEach((x) => {
+        const mult = x.who === '親' || r.dealer ? 2 : 1;
+        f.append(el('div', '', `${x.who}${x.n > 1 ? `（${x.n}人）` : ''}：${fmt(p.base)} × ${mult}${x.note ? `、${x.note}` : ''} → 切り上げ${hb} <b>${fmt(x.amount)}点${x.n > 1 ? 'ずつ' : ''}</b>`));
+      });
+      if (state.sanma && !state.setsu) f.append(el('div', 'note', '三人麻雀のツモ損：いない北家の分はもらえません'));
     }
     f.append(el('div', '', `合計 <b>${fmt(p.total)}点</b>`));
     b4.append(f);
@@ -265,7 +349,7 @@
   }
 
   function render() {
-    renderModes(); renderPalette(); renderHand(); renderConditions(); renderResult();
+    renderRule(); renderModes(); renderPalette(); renderHand(); renderConditions(); renderWaits(); renderResult();
   }
 
   const P = (n) => 9 + n - 1, MN = (n) => n - 1, S = (n) => 18 + n - 1;
@@ -273,21 +357,24 @@
     { hand: [P(1), P(2), P(7), P(8), P(9), 32, 32, 33, 33, 33, MN(9), MN(9), MN(9), P(3)] },
     { hand: [MN(2), MN(3), MN(4), P(5), P(6), P(7), S(3), S(4), S(5), S(6), S(7), P(2), P(2), S(8)] },
     { hand: [MN(1), MN(1), P(4), P(4), P(7), P(7), S(2), S(2), S(9), S(9), 27, 27, 33, 33] },
+    { sanma: true, hand: [P(2), P(3), P(4), P(5), P(6), P(7), S(3), S(4), S(6), S(7), S(8), 31, 31], nuki: 1, dora: [P(4)] },
   ];
   document.querySelectorAll('[data-ex]').forEach((b) => {
     b.onclick = () => {
       const ex = EX[+b.dataset.ex];
+      setSanma(!!ex.sanma);
       state.hand = ex.hand.slice(); state.win = state.hand.length - 1; state.melds = []; state.mode = 'hand';
+      state.nuki = ex.nuki || 0; state.doraIndicators = (ex.dora || []).slice(); state.uraIndicators = [];
       render();
     };
   });
   $('btnDel').onclick = () => {
-    if (state.win < 0) return;
-    state.hand.splice(state.win, 1);
+    if (!state.hand.length) return;
+    state.hand.splice(state.win >= 0 ? state.win : state.hand.length - 1, 1);
     state.win = state.hand.length - 1;
     render();
   };
-  $('btnClear').onclick = () => { state.hand = []; state.win = -1; state.melds = []; render(); };
+  $('btnClear').onclick = () => { state.hand = []; state.win = -1; state.melds = []; state.doraIndicators = []; state.uraIndicators = []; state.nuki = 0; state.aka = 0; render(); };
   const m = location.hash.match(/^#ex(\d)$/);
   if (m && EX[+m[1]]) document.querySelector(`[data-ex="${m[1]}"]`).click();
   else render();
