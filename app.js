@@ -240,6 +240,71 @@
     box.append(t);
   }
 
+  const distLabel = (d) => (d <= -2 ? '確定' : d === -1 ? '完成' : d === 0 ? '聴牌' : `${d}向聴`);
+  let showAllDiscards = false;
+
+  function renderAdvisor() {
+    const box = $('advisor'); box.innerHTML = '';
+    const need = 14 - state.melds.length * 3;
+    if (state.hand.length !== need) { box.hidden = true; return; }
+    box.hidden = false;
+    const res = window.Advisor.advise(state);
+    box.append(el('h2', '', '何を切る？（打牌サポート）'));
+    const rows = res.rows;
+    const top = rows[0];
+    const menzen = state.melds.every((m) => m.type === 'ankan');
+    const realYaku = (r) => r.yaku.filter((y) => y.name !== 'リーチ');
+    const goal = realYaku(top)[0];
+    let sum = res.current === -1 ? 'いまの14枚で和了の形です。' : `いまの手は${distLabel(res.current)}です。`;
+    sum += `おすすめは <b>${M.tileName(top.discard)}切り</b>`;
+    sum += top.shanten === 0 ? '（聴牌）' : `（${distLabel(top.shanten)}・受け入れ${top.ukeireCount}枚）`;
+    if (goal && goal.dist <= top.shanten + 1) sum += `。狙い目の役は <b>${goal.name}</b>（${goal.note}）`;
+    else if (menzen) sum += '。役が遠いので、リーチを目指す形です';
+    else sum += '。<span class="bad">鳴いているのに役が遠いので注意</span>';
+    box.append(el('p', 'advsum', sum + '。'));
+    box.append(el('p', 'hint', '並び順：向聴数が少ない → 受け入れ枚数が多い → 役が近い。行をタップするとその牌を切ります。'));
+    const list = el('div', 'advlist');
+    (showAllDiscards ? rows : rows.slice(0, 5)).forEach((r, i) => {
+      const item = el('button', 'adv' + (i === 0 ? ' best' : ''));
+      const head = el('div', 'advhead');
+      const d = el('span', 'advd'); d.append(tileEl(r.discard, { small: true }), el('span', '', '切り'));
+      head.append(d, el('span', 'advs' + (r.shanten === 0 ? ' tenpai' : ''), distLabel(r.shanten)), el('span', 'advu', `受け入れ ${r.ukeireCount}枚（${r.ukeire.length}種）`));
+      if (i === 0) head.append(el('span', 'tag', 'おすすめ'));
+      item.append(head);
+      const uk = el('div', 'advuk');
+      r.ukeire.forEach((u) => { const te = tileEl(u.tile, { small: true }); if (!u.remaining) te.classList.add('dead'); uk.append(te); });
+      item.append(uk);
+      if (r.shanten === 0) {
+        const hand = state.hand.slice(); hand.splice(hand.indexOf(r.discard), 1);
+        const ws = M.findWaits(Object.assign({}, state, { hand }));
+        const best = (k) => Math.max(0, ...ws.map((w) => (w[k].ok ? w[k].points.total : 0)));
+        const br = best('ron'); const bt = best('tsumo');
+        item.append(el('div', 'advpts', `和了ったとき：ロン ${br ? fmt(br) + '点' : '役なし'}　ツモ ${bt ? fmt(bt) + '点' : '役なし'}（最高）`));
+      }
+      const chips = el('div', 'chips');
+      const ys = r.yaku.filter((y) => y.dist <= r.shanten + 2).slice(0, 5);
+      if (!ys.length) chips.append(el('span', 'chip far', '近い役なし'));
+      ys.forEach((y) => {
+        const han = y.han >= 13 ? '役満' : `${y.han}翻`;
+        chips.append(el('span', 'chip' + (y.dist <= r.shanten ? ' near' : ''), `${y.name} ${han}・${distLabel(y.dist)}`));
+      });
+      item.append(chips);
+      item.onclick = () => {
+        state.hand.splice(state.hand.indexOf(r.discard), 1);
+        state.win = state.hand.length - 1;
+        render();
+      };
+      list.append(item);
+    });
+    box.append(list);
+    if (rows.length > 5) {
+      const more = el('button', 'ghost', showAllDiscards ? '上位5件だけ表示' : `すべて表示（${rows.length}種）`);
+      more.onclick = () => { showAllDiscards = !showAllDiscards; render(); };
+      box.append(more);
+    }
+    box.append(el('p', 'hint', '役の「聴牌」「n向聴」は、その役に向かった場合の距離です。緑の役は今の最短ルートで狙えます。'));
+  }
+
   function groupView(tiles, label, winTile) {
     const g = el('span', 'grp');
     const ts = el('span', 'tiles');
@@ -349,7 +414,7 @@
   }
 
   function render() {
-    renderRule(); renderModes(); renderPalette(); renderHand(); renderConditions(); renderWaits(); renderResult();
+    renderRule(); renderModes(); renderPalette(); renderHand(); renderConditions(); renderAdvisor(); renderWaits(); renderResult();
   }
 
   const P = (n) => 9 + n - 1, MN = (n) => n - 1, S = (n) => 18 + n - 1;
@@ -357,6 +422,7 @@
     { hand: [P(1), P(2), P(7), P(8), P(9), 32, 32, 33, 33, 33, MN(9), MN(9), MN(9), P(3)] },
     { hand: [MN(2), MN(3), MN(4), P(5), P(6), P(7), S(3), S(4), S(5), S(6), S(7), P(2), P(2), S(8)] },
     { hand: [MN(1), MN(1), P(4), P(4), P(7), P(7), S(2), S(2), S(9), S(9), 27, 27, 33, 33] },
+    { hand: [MN(2), MN(3), MN(5), MN(6), P(3), P(4), P(4), S(5), S(6), S(7), S(8), 33, 33, 29] },
     { sanma: true, hand: [P(2), P(3), P(4), P(5), P(6), P(7), S(3), S(4), S(6), S(7), S(8), 31, 31], nuki: 1, dora: [P(4)] },
   ];
   document.querySelectorAll('[data-ex]').forEach((b) => {
