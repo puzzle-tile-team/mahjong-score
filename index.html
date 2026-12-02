@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>麻雀 点数計算</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><h1>麻雀 点数計算</h1><p class="sub">牌を選ぶと、役・符・点数の計算過程を表示します</p></header>
+<main>
+  <section class="card">
+    <h2><span class="step">1</span>手牌を選ぶ</h2>
+    <div class="modes" id="modes" role="tablist"></div>
+    <p class="hint" id="modeHint"></p>
+    <div id="palette" class="palette"></div>
+    <div class="handbox">
+      <div class="handhead"><span id="handCount"></span>
+        <span class="btns">
+          <button class="ghost" id="btnDel">選んだ牌を消す</button>
+          <button class="ghost" id="btnClear">クリア</button>
+        </span>
+      </div>
+      <div id="hand" class="hand"></div>
+      <div id="melds" class="melds"></div>
+      <p class="hint">手牌の牌をタップすると、その牌が「和了牌」（最後に引いた・ロンした牌）になります。</p>
+    </div>
+    <div class="examples">例：
+      <button class="ghost" data-ex="0">123筒 789筒 發發 中中中 999萬</button>
+      <button class="ghost" data-ex="1">平和・断么九</button>
+      <button class="ghost" data-ex="2">七対子</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="step">2</span>和了の条件</h2>
+    <div class="row"><span class="lbl">和了</span><div class="seg" id="segWin"></div></div>
+    <div class="row"><span class="lbl">場風</span><div class="seg" id="segBa"></div></div>
+    <div class="row"><span class="lbl">自風</span><div class="seg" id="segJi"></div><span class="note" id="dealerNote"></span></div>
+    <div class="checks" id="checks"></div>
+    <div class="row"><span class="lbl">ドラ</span><div class="stepper" id="stDora"></div><span class="note">表・裏・赤の合計</span></div>
+    <div class="row"><span class="lbl">本場</span><div class="stepper" id="stHonba"></div></div>
+  </section>
+
+  <section class="card" id="result"></section>
+
+  <section class="card">
+    <details>
+      <summary>点数計算のしくみ（早見表）</summary>
+      <div class="guide">
+        <h3>流れ</h3>
+        <ol>
+          <li>14枚を「4面子＋1雀頭」に分ける（例外：七対子・国士無双）</li>
+          <li>役の翻数を足す → ドラを足す</li>
+          <li>符を足して、1の位を切り上げる</li>
+          <li>基本点 ＝ 符 × 2<sup>(翻+2)</sup>（2000を超えたら満貫）</li>
+          <li>ロン：子は基本点×4、親は×6（100点未満切り上げ）</li>
+        </ol>
+        <h3>符</h3>
+        <table class="tbl">
+          <tr><th>項目</th><th>2〜8</th><th>1・9・字</th></tr>
+          <tr><td>明刻（ポン）</td><td>2</td><td>4</td></tr>
+          <tr><td>暗刻</td><td>4</td><td>8</td></tr>
+          <tr><td>明槓</td><td>8</td><td>16</td></tr>
+          <tr><td>暗槓</td><td>16</td><td>32</td></tr>
+        </table>
+        <table class="tbl">
+          <tr><td>副底</td><td>20</td></tr>
+          <tr><td>門前ロン</td><td>10</td></tr>
+          <tr><td>ツモ（平和ツモ以外）</td><td>2</td></tr>
+          <tr><td>役牌の雀頭</td><td>2</td></tr>
+          <tr><td>嵌張・辺張・単騎待ち</td><td>2</td></tr>
+          <tr><td>七対子</td><td>25固定</td></tr>
+        </table>
+        <h3>満貫以上</h3>
+        <table class="tbl">
+          <tr><th>翻</th><th>名前</th><th>子</th><th>親</th></tr>
+          <tr><td>5（または基本点2000超）</td><td>満貫</td><td>8000</td><td>12000</td></tr>
+          <tr><td>6〜7</td><td>跳満</td><td>12000</td><td>18000</td></tr>
+          <tr><td>8〜10</td><td>倍満</td><td>16000</td><td>24000</td></tr>
+          <tr><td>11〜12</td><td>三倍満</td><td>24000</td><td>36000</td></tr>
+          <tr><td>13〜</td><td>数え役満</td><td>32000</td><td>48000</td></tr>
+        </table>
+        <p class="hint">ルール：喰いタンあり、連風牌の雀頭は4符、ダブル役満は数えずに1倍として計算します。</p>
+      </div>
+    </details>
+  </section>
+</main>
+<footer><a href="https://app.devin.ai/sessions/9046f0c5cc76426f951a9be8c4e36276" target="_blank" rel="noopener">変更をリクエスト</a></footer>
+<script src="mahjong.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
