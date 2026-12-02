@@ -97,7 +97,7 @@
       const w = el('span', 'winwrap');
       const b = tileEl(state.hand[state.win], { button: true });
       b.classList.add('win');
-      w.append(el('span', 'winlabel', '和了牌'), b);
+      w.append(b, el('span', 'winlabel', '和了牌'));
       h.append(w);
     }
     const ms = $('melds'); ms.innerHTML = '';

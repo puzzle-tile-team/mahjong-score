@@ -91,3 +91,11 @@ details summary { font-weight: 700; cursor: pointer; }
 .guide ol { padding-left: 20px; margin: 4px 0; font-size: 14px; }
 footer { text-align: center; padding: 8px 0 28px; font-size: 12px; }
 footer a { color: var(--text-muted); }
+.hand { flex-wrap: nowrap; gap: 2px; padding-bottom: 16px; }
+.hand > .tile, .hand .winwrap { flex: 1 1 0; min-width: 0; max-width: 36px; }
+.hand .tile { width: 100%; height: auto; aspect-ratio: 3 / 4; }
+.hand .tile .n { font-size: clamp(12px, 4.2vw, 19px); }
+.hand .tile .s { font-size: clamp(8px, 2.6vw, 11px); }
+.hand .gap { flex: 0 0 6px; }
+.hand .winwrap { padding-top: 0; }
+.winlabel { top: auto; bottom: -15px; }
