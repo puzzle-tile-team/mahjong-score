@@ -130,7 +130,11 @@
   function renderHand() {
     const h = $('hand'); h.innerHTML = '';
     const need = 14 - state.melds.length * 3;
-    $('handCount').textContent = `手牌 ${state.hand.length} / ${need} 枚` + (state.melds.length ? `（鳴き ${state.melds.length} 組）` : '');
+    const meldTileCount = state.melds.reduce((s, m) => s + (m.type === 'minkan' || m.type === 'ankan' ? 4 : 3), 0);
+    const kanCount = state.melds.filter((m) => m.type === 'minkan' || m.type === 'ankan').length;
+    let hc = `手牌 ${state.hand.length} / ${need} 枚（和了牌を含む）`;
+    if (state.melds.length) hc += `＋鳴き${meldTileCount}枚＝合計${state.hand.length + meldTileCount}枚` + (kanCount ? `（カン${kanCount}回で+${kanCount}枚）` : '');
+    $('handCount').textContent = hc;
     const idx = state.hand.map((t, i) => i).filter((i) => i !== state.win || state.hand.length < need).sort((a, b) => state.hand[a] - state.hand[b]);
     idx.forEach((i) => {
       const b = tileEl(state.hand[i], { button: true });
