@@ -7,6 +7,7 @@
     tsumo: false, bakaze: 0, jikaze: 1,
     riichi: false, doubleRiichi: false, ippatsu: false, haitei: false, rinshan: false, chankan: false,
     aka: 0, nuki: 0, honba: 0,
+    doubleYakuman: false, tenhou: false, chiihou: false, nagashi: false,
   };
   const MODES = [
     { id: 'hand', name: '手牌', hint: '牌をタップして手牌に入れます（鳴いていない牌）。13枚で待ち牌を表示します' },
@@ -21,6 +22,7 @@
   const CHECKS = [
     ['riichi', 'リーチ'], ['doubleRiichi', 'ダブルリーチ'], ['ippatsu', '一発'],
     ['haitei', '海底・河底'], ['rinshan', '嶺上開花'], ['chankan', '槍槓'],
+    ['tenhou', '天和'], ['chiihou', '地和'], ['nagashi', '流し満貫'],
   ];
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -94,6 +96,8 @@
     seg('segGame', ['四人麻雀', '三人麻雀'], () => (state.sanma ? 1 : 0), (i) => setSanma(i === 1));
     $('rowSetsu').hidden = !state.sanma;
     seg('segSetsu', ['ツモ損', '北家折半'], () => (state.setsu ? 1 : 0), (i) => { state.setsu = i === 1; });
+    seg('segDouble', ['なし', 'あり'], () => (state.doubleYakuman ? 1 : 0), (i) => { state.doubleYakuman = i === 1; });
+    $('doubleNote').textContent = state.doubleYakuman ? '四暗刻単騎・国士十三面・純正九蓮・大四喜は2倍' : 'どの役満も1倍（役満が複合したときだけ重ねる）';
     $('setsuNote').textContent = state.setsu ? '北家が払うはずの分を2人で半分ずつ払う' : '北家の分はもらえない（ツモはロンより少し安い）';
   }
 
@@ -186,6 +190,8 @@
         if (key === 'riichi' && !inp.checked) { state.doubleRiichi = false; state.ippatsu = false; }
         if (key === 'doubleRiichi' && inp.checked) state.riichi = true;
         if (key === 'ippatsu' && inp.checked && !state.doubleRiichi) state.riichi = true;
+        if (key === 'tenhou' && inp.checked) { state.tsumo = true; state.jikaze = 0; state.chiihou = false; }
+        if (key === 'chiihou' && inp.checked) { state.tsumo = true; if (state.jikaze === 0) state.jikaze = 1; state.tenhou = false; }
         render();
       };
       l.append(inp, document.createTextNode(name));
@@ -318,6 +324,18 @@
   function renderResult() {
     const box = $('result'); box.innerHTML = '';
     box.append(el('h2', '', '<span class="step">3</span>計算結果'));
+    if (state.nagashi) {
+      const dealer = state.jikaze === 0;
+      const p = M.calcPoints(5, 30, 0, dealer, true, state.honba, { sanma: state.sanma, setsu: state.setsu });
+      const big = el('div', 'big');
+      big.append(el('div', 'hf', '流し満貫'), el('div', 'pts', `${fmt(p.total)}点`));
+      const pay = p.pays.map((x) => `${x.who}が ${fmt(x.amount)}点${x.n > 1 ? 'ずつ' : ''}`).join('、');
+      big.append(el('div', 'pay', `${state.sanma ? '三麻・' : ''}${dealer ? '親' : '子'}：${pay}`));
+      box.append(big);
+      box.append(el('p', 'hint', '流し満貫は手牌に関係なく、満貫をツモったときと同じ支払いです（役・ドラ・符は数えません）。条件：流局時に、自分の捨て牌がすべて1・9・字牌で、1枚も鳴かれていないこと。'));
+      if (state.honba) box.append(el('p', 'note', `本場（${state.honba}本場）はツモと同じく1人100点ずつ加えています。卓によっては本場を付けません。`));
+      return;
+    }
     if (slots() < 14) {
       box.append(el('p', 'hint', `あと ${14 - slots()} 枚選ぶと計算します。13枚の時点で待ち牌が表示されます。`));
       return;
@@ -359,7 +377,7 @@
     const t2 = el('table', 'tbl');
     if (!r.yaku.length) t2.append(el('tr', '', '<td>役なし</td><td class="num">0翻</td>'));
     r.yaku.forEach((y) => {
-      const v = r.yakumanCount ? '役満' : `${y.han}翻`;
+      const v = r.yakumanCount ? (y.mult === 2 ? 'ダブル役満' : '役満') : `${y.han}翻`;
       t2.append(el('tr', '', `<td>${y.name}<span class="d">${y.desc}</span></td><td class="num">${v}</td>`));
     });
     if (!r.yakumanCount) {

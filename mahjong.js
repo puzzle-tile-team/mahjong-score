@@ -70,7 +70,7 @@
   function calcPoints(han, fu, yakuman, dealer, tsumo, honba, opts) {
     opts = opts || {};
     let base; let rank = '';
-    if (yakuman > 0) { base = 8000 * yakuman; rank = yakuman > 1 ? `${yakuman}倍役満` : '役満'; }
+    if (yakuman > 0) { base = 8000 * yakuman; rank = ['', '役満', 'ダブル役満', 'トリプル役満'][yakuman] || `${yakuman}倍役満`; }
     else if (han >= 13) { base = 8000; rank = '数え役満'; }
     else if (han >= 11) { base = 6000; rank = '三倍満'; }
     else if (han >= 8) { base = 4000; rank = '倍満'; }
@@ -130,6 +130,16 @@
     return y;
   }
 
+  function situationYakuman(c) {
+    const y = [];
+    if ((c.melds || []).length || !c.tsumo) return y;
+    if (c.tenhou && c.dealer) y.push({ name: '天和', han: 13, desc: '親の配牌で和了', mult: 1 });
+    if (c.chiihou && !c.dealer) y.push({ name: '地和', han: 13, desc: '子の最初のツモで和了', mult: 1 });
+    return y;
+  }
+
+  const dbl = (c) => (c.doubleYakuman ? 2 : 1);
+
   function evalStandard(groups, pair, wait, c, menzen) {
     const all = [];
     groups.forEach((g) => all.push(...groupTiles(g)));
@@ -142,11 +152,11 @@
     const suits = new Set(all.filter((t) => t < 27).map(suitOf));
     const hasHonor = all.some(isHonor);
 
-    const yakuman = [];
-    if (concealedTrips === 4) yakuman.push({ name: wait === 'tanki' ? '四暗刻単騎' : '四暗刻', han: 13, desc: '暗刻4つ' });
+    const yakuman = situationYakuman(c);
+    if (concealedTrips === 4) yakuman.push(wait === 'tanki' ? { name: '四暗刻単騎', han: 13, desc: '暗刻4つ・単騎待ち', mult: dbl(c) } : { name: '四暗刻', han: 13, desc: '暗刻4つ' });
     if (trips.filter((g) => isDragon(g.tile)).length === 3) yakuman.push({ name: '大三元', han: 13, desc: '白發中すべて刻子' });
     const windTrips = trips.filter((g) => isWind(g.tile)).length;
-    if (windTrips === 4) yakuman.push({ name: '大四喜', han: 13, desc: '風牌4種すべて刻子' });
+    if (windTrips === 4) yakuman.push({ name: '大四喜', han: 13, desc: '風牌4種すべて刻子', mult: dbl(c) });
     else if (windTrips === 3 && isWind(pair)) yakuman.push({ name: '小四喜', han: 13, desc: '風牌3種刻子＋1種雀頭' });
     if (all.every(isHonor)) yakuman.push({ name: '字一色', han: 13, desc: '字牌だけ' });
     if (all.every((t) => GREEN.has(t))) yakuman.push({ name: '緑一色', han: 13, desc: '23468索と發だけ' });
@@ -155,7 +165,11 @@
     if (menzen && suits.size === 1 && !hasHonor && groups.every((g) => !g.open && g.kind !== 'kan')) {
       const cnt = new Array(9).fill(0);
       all.forEach((t) => cnt[t % 9]++);
-      if (cnt[0] >= 3 && cnt[8] >= 3 && cnt.slice(1, 8).every((x) => x >= 1)) yakuman.push({ name: '九蓮宝燈', han: 13, desc: '1112345678999＋1枚' });
+      if (cnt[0] >= 3 && cnt[8] >= 3 && cnt.slice(1, 8).every((x) => x >= 1)) {
+        const rest = cnt.slice(); rest[c.winTile % 9]--;
+        const pure = [3, 1, 1, 1, 1, 1, 1, 1, 3].every((x, i) => rest[i] === x);
+        yakuman.push(pure ? { name: '純正九蓮宝燈', han: 13, desc: '1112345678999の九面待ち', mult: dbl(c) } : { name: '九蓮宝燈', han: 13, desc: '1112345678999＋1枚' });
+      }
     }
     if (yakuman.length) return { yakuman, yaku: yakuman };
 
@@ -289,14 +303,16 @@
     if (melds.length === 0) {
       const yao = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
       if (yao.every((t) => counts[t] >= 1) && yao.reduce((a, t) => a + counts[t], 0) === 14) {
-        const y = [{ name: '国士無双', han: 13, desc: '1・9・字牌13種＋どれか1枚' }];
+        const y = situationYakuman(c).concat(counts[win] === 2
+          ? [{ name: '国士無双十三面待ち', han: 13, desc: '1・9・字牌13種がそろった十三面待ち', mult: dbl(c) }]
+          : [{ name: '国士無双', han: 13, desc: '1・9・字牌13種＋どれか1枚' }]);
         candidates.push({ form: 'kokushi', wait: 'kokushi', yakuman: y, yaku: y, groups: [], pair: null, fu: [], fuTotal: 0 });
       }
       const pairs = counts.filter((n) => n === 2).length;
       if (pairs === 7) {
         const all = hand;
         let y = situationYaku(c, true);
-        let ym = [];
+        let ym = situationYakuman(c);
         if (all.every(isHonor)) ym.push({ name: '字一色', han: 13, desc: '字牌だけ' });
         if (ym.length) y = ym;
         else {
@@ -340,7 +356,7 @@
     if (!candidates.length) return { ok: false, error: 'この14枚は和了の形になっていません（4面子1雀頭・七対子・国士無双のどれでもない）' };
 
     const results = candidates.map((cd) => {
-      const ymCount = cd.yakuman.length;
+      const ymCount = cd.yakuman.reduce((a, y) => a + (y.mult || 1), 0);
       const yakuHan = cd.yaku.reduce((a, y) => a + y.han, 0);
       const hasYaku = ymCount > 0 || yakuHan > 0;
       const dora = ymCount ? 0 : doraTotal;
