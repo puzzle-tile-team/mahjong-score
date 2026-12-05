@@ -48,7 +48,7 @@
     if (t < 9) body = txt(15, 12, 13, '#222', KANJI[t]) + txt(15, 29, 14, RED, '萬');
     else if (t < 18) { const n = t - 9; body = n === 0 ? dot(15, 20, 11, BLUE) + `<circle cx="15" cy="20" r="4.8" fill="none" stroke="${RED}" stroke-width="1.4"/>` : PIN[n].map((d) => dot(...d)).join(''); }
     else if (t < 27) { const n = t - 18; body = n === 0 ? BIRD : SOU[n].map((s) => stick(...s)).join(''); }
-    else if (t === 31) body = `<rect x="6" y="7" width="18" height="26" rx="2" fill="none" stroke="${BLUE}" stroke-width="2"/>`;
+    else if (t === 31) body = '';
     else body = txt(15, 20, 21, t === 32 ? GREEN : t === 33 ? RED : '#222', HONORS[t - 27]);
     return `<svg viewBox="0 0 30 40" aria-hidden="true" focusable="false">${body}</svg>`;
   }
