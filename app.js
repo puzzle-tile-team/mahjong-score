@@ -29,14 +29,7 @@
 
   function tileEl(t, opts = {}) {
     const b = el(opts.button ? 'button' : 'span', 'tile' + (opts.small ? ' sm' : ''));
-    if (t < 27) {
-      const s = Math.floor(t / 9);
-      b.classList.add(['m', 'p', 's-sou'][s]);
-      b.append(el('span', 'n', String(t % 9 + 1)), el('span', 's', ['萬', '筒', '索'][s]));
-    } else {
-      b.classList.add(t <= 30 ? 'z-wind' : t === 31 ? 'z-haku' : t === 32 ? 'z-hatsu' : 'z-chun');
-      b.append(el('span', 'n', M.tileName(t)));
-    }
+    b.innerHTML = window.TileArt.tileSvg(t);
     b.setAttribute('aria-label', M.tileName(t));
     return b;
   }

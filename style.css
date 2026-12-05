@@ -130,3 +130,4 @@ footer a { color: var(--text-muted); }
 .chip { font-size: 11px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; color: var(--text-muted); }
 .chip.near { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .chip.far { border-style: dashed; }
+.tile > svg { width: 100%; height: 100%; display: block; padding: 2px 1px; box-sizing: border-box; pointer-events: none; }
